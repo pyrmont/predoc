@@ -30,7 +30,8 @@
   (:wait x)
   [(get x :return-code) o e])
 
-(def- test-version "DEVEL-test")
+; The interpreter does not bind *build-version*, so -v prints :version.
+(def- test-version (get (first (parse-all (slurp "info.edn"))) :version))
 
 ; Tests
 
@@ -147,7 +148,6 @@
   (is (== nil test-out))
   (is (string/has-prefix? output test-err)))
 
-(os/setenv "PREDOC_BUILD_VERSION" test-version)
 (defer (rmrf "tmp")
   (os/mkdir "tmp")
   (run-tests!))
