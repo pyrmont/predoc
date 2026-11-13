@@ -142,7 +142,7 @@ $ cd predoc-<version>
 
 #### From Source
 
-To build the `predoc` binary from source, you need [Zig][zig] 0.17.0 and
+To build the `predoc` binary from source, you need [Zig][zig] 0.17.1 and
 [Wattle][wattle] 0.2.0 or later installed on your system. Then you can run:
 
 [zig]: https://ziglang.org

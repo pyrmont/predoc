@@ -5,6 +5,8 @@ since the most recent release are under Unreleased.
 
 ## Unreleased
 
+- Require Zig 0.17.1 to build Predoc from source, because Wattle now needs it.
+
 ## 0.5.0 (2026-10-15)
 
 - Build with Wattle 0.2.0. `info.edn` declares the executables under `:exes`
