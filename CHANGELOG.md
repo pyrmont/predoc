@@ -8,6 +8,16 @@ since the most recent release are under Unreleased.
 - Require Zig 0.17.1 to build Predoc from source, because Wattle now needs it.
 - Treat text in `**` that begins with `-` or `--` followed by `-`, `<`, `=`,
   `>` or nothing, such as `**->**`, as a command rather than an option.
+- Prefix `\&` to a command, argument, modifier or option that is a single mdoc
+  delimiter, such as `**?**` or `**!**`, so mdoc does not drop it or add a
+  space after it.
+- Treat `{` and `}` next to an inline element like `(` and `)`, so
+  `{**:main** _patt_}` renders without spaces inside the braces.
+- Render text in the head of a tagged or indented list item as paragraph text
+  is rendered, so a head with two parenthesised forms such as
+  `(**?** _p_), (**opt** _p_)` has no stray spaces.
+- Treat `...` after a command, as in `(**sequence** ...)`, as it is treated
+  after an argument.
 
 ## 0.5.0 (2026-10-15)
 

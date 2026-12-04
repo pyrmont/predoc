@@ -376,4 +376,62 @@
   (is (== ".Ic ->\n.Ic -=\n.Ic -\n.Fl f\n.Fl \"-fly\"\n.Fl \"1x\"\n.Fl @\n"
           (render-str "**->** **-=** **-** **-f** **--fly** **-1x** **-@**"))))
 
+(deftest mdoc-delimiter-arguments
+  (def expect
+    """
+    (\c
+    .Ic \&?
+    .Ar p )
+    or
+    .Ar \&!
+
+    """)
+  (is (== expect (render-str "(**?** _p_) or _!_"))))
+
+(deftest mdoc-braces
+  (def expect
+    """
+    {\c
+    .Ic :main
+    .Ar patt
+    .No ... Ns } ,
+    {:x
+    .Ar y Ns }
+
+    """)
+  (is (== expect (render-str "{**:main** _patt_ ...}, {:x _y_}"))))
+
+(deftest mdoc-ellipsis-after-command
+  (def expect
+    """
+    (\c
+    .Ic sequence
+    .No ... )
+
+    """)
+  (is (== expect (render-str "(**sequence** ...)"))))
+
+(deftest mdoc-tl-head-with-two-forms
+  (def input
+    """
+    - (**?** _patt_), (**opt** _patt_):
+      Body.
+    """)
+  (def expect
+    """
+    .Bl -tag -width Ds -compact
+    .It Xo
+    (\c
+    .Ic \&?
+    .Ar patt ) ,
+    (\c
+    .Ic opt
+    .Ar patt )
+    .Xc
+    Body.
+    .El
+
+    """)
+  (is (== expect (render-str input))))
+
 (run-tests!)

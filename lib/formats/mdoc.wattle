@@ -14,6 +14,7 @@
 (def- bo 91)
 (def- bs 92)
 (def- bc 93)
+(def- cbo 123)
 
 (def- delimiters "([.,:;)]?!|")
 (def- trail-delims ".,:;)]?!")
@@ -100,6 +101,14 @@
     ; impossible
     (error "invalid type")))
 
+; prefix \& to a macro argument that mdoc would otherwise read as a macro name
+; or as a delimiter
+(defn- protect-arg [s]
+  (if (or (index-of s macros)
+          (and (= 1 (length s)) (string/check-set delimiters s)))
+    (string "\\&" s)
+    s))
+
 (defn- ending-nl? [b]
   (= nl (last b)))
 
@@ -111,7 +120,7 @@
     (buffer/push! b nl)))
 
 (defn- trailing-delim [s start]
-  (peg/match `(* (some '(set ~trail-delims)) (+ (set " \t") -1)) s start))
+  (peg/match `(* (some '(set ~(string trail-delims "}"))) (+ (set " \t") -1)) s start))
 
 (defn- parse-date [s]
   (def months {"1" "January" "2" "February" "3" "March" "4" "April" "5" "May"
@@ -149,18 +158,17 @@
 
 (defn- render-arg [b node]
   (def name (get node :value))
-  (def macro? (index-of name macros))
   (def [macro value]
     (case (get node :kind)
       :mod
-      ["Cm " name]
+      ["Cm " (protect-arg name)]
       :opt
-      ["Fl " (if (one? (length name)) name (string "\"" name "\""))]
+      ["Fl " (if (one? (length name)) (protect-arg name) (string "\"" name "\""))]
       :param
-      ["Ar " name]
+      ["Ar " (protect-arg name)]
       :etc
       ["No " "..."]))
-  (buffer-line b "." macro (if macro? "\\&" "") value))
+  (buffer-line b "." macro value))
 
 (defn- render-oneliner [b s]
   (buffer-line b ".Nd" (string/slice s 2)))
@@ -181,7 +189,9 @@
         (do
           (buffer/popn! b 1)
           (buffer/push! b " ")
-          (buffer-line b (string/join " " delims)))
+          ; mdoc does not treat a brace as a delimiter so join it with Ns
+          (buffer-line b (string/join " " (map (fn [d] (if (= "}" d) "Ns }" d))
+                                               delims))))
         (apply buffer-line b delims))
       (set i (+ i (length delims)))
       (set cnt 0)
@@ -217,7 +227,7 @@
   (set ended-sp? false)
   (def lastch (last b))
   (cond
-    (or (= bo lastch) (= po lastch))
+    (or (= bo lastch) (= po lastch) (= cbo lastch))
     (buffer/push! b "\\c")
     (= sp lastch)
     (do
@@ -287,12 +297,11 @@
 
 (defn- render-command [b node]
   (def name (get node :value))
-  (def macro? (index-of name macros))
   ; a name containing whitespace is a single quoted argument
   (def arg
     (if (string/find " " name)
       (string "\"" (string/replace-all "\"" "\"\"" name) "\"")
-      (string (if macro? "\\&" "") name)))
+      (protect-arg name)))
   ; a bare Nm repeats the name that was given in the NAME section (or the
   ; program name if there was none)
   (defn nm []
@@ -398,7 +407,7 @@
           (= " | " el)
           (buffer-line b ".No \\&|")
           ; default
-          (buffer-cont b (if (ending-sp? b) "" " ") el))
+          (render-string b el))
         :table
         (render b el)))
     (set needs-pp? false)

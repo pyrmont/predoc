@@ -143,7 +143,7 @@
   `{:main (/ '(* (any (+ :plain :predoc :delim :ln :raw :br :esc :ch)) -1) ~match-delims)
     ; a run of characters that cannot begin any of the constructs below; keep
     ; the set in step with the first byte of each construct
-    :plain (some (if-not (set "*_`[]<\\") 1))
+    :plain (some (if-not (+ (set "*_`[]<\\") :cmd-etc) 1))
     ; helpers
     :t (constant true)
     :f (constant false)
@@ -162,7 +162,7 @@
     :end (constant :end)
     :value (constant :value)
     ; predoc
-    :predoc (+ :cmd :args :arg :ev :path :xref)
+    :predoc (+ :cmd :cmd-etc :args :arg :ev :path :xref)
     ; predoc: command
     :cmd (/ (* :type (constant :command)
                :begin ($)
@@ -174,6 +174,9 @@
     ; followed by a character that does not make it an arrow or operator, such
     ; as `->` or `-=`)
     :flag (* "-" (? "-") (if-not (set "-<=>* \t") 1))
+    ; predoc: an ellipsis following a command (the spaces between are left as
+    ; text)
+    :cmd-etc (* (> -2 "**") :hs+ :arg-e)
     ; predoc: arguments
     :args (+ :args-alt :args-opt :args-seq)
     :args-alt (/ (* :type (constant :args)
