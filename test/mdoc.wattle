@@ -445,4 +445,39 @@
     """)
   (is (== expect (render-str "_i_th, **f**(x) and __bold__er"))))
 
+(deftest mdoc-name-invalid-text
+  (def input
+    """
+    NAME
+    ====
+
+    **t** - t
+
+    A
+    =
+
+    x y
+    """)
+  (assert-thrown-message "invalid text in NAME section: \"A =\" (expected **name** - description)"
+                         (render-str input)))
+
+(deftest mdoc-name-multiple
+  (def input
+    """
+    NAME
+    ====
+
+    **a**, **b** - frobs things
+    """)
+  (def expect
+    """
+    .
+    .Sh NAME
+    .Nm a ,
+    .Nm b
+    .Nd frobs things
+
+    """)
+  (is (== expect (render-str input))))
+
 (run-tests!)

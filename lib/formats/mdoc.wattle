@@ -182,7 +182,16 @@
   (buffer-line b "." macro value))
 
 (defn- render-oneliner [b s]
-  (buffer-line b ".Nd" (string/slice s 2)))
+  (def m (peg/match '(+ (* (any " ") "-" (some " ") '(some 1) -1)
+                         (* (any " ") '"," (any " ") -1)) s))
+  (cond
+    (nil? m)
+    (error (string "invalid text in NAME section: \"" (string/trim s) "\" "
+                   "(expected **name** - description)"))
+    (= "," (first m))
+    (buffer-cont b " ,")
+    ; default
+    (buffer-line b ".Nd " (first m))))
 
 (defn- render-string [b s]
   (var cnt 0) ; used to keep line length below 80 'bytes'
@@ -634,8 +643,8 @@
   (def b !"")
   (unless no-ad?
     (add-note b))
-  (each node root
-    (render b node))
-  (render-authors b)
-  (reset)
-  (string b))
+  (defer (reset)
+    (each node root
+      (render b node))
+    (render-authors b)
+    (string b)))

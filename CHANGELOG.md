@@ -20,6 +20,9 @@ since the most recent release are under Unreleased.
   after an argument.
 - Join a word that directly follows an inline element to it with `Ns`, so
   `_i_th` renders as "ith" rather than "i th".
+- Join names separated by commas in NAME with the comma rather than an empty
+  `Nd` line, and report an error for other text in NAME rather than crashing
+  or writing a malformed `Nd` line.
 
 ## 0.5.0 (2026-10-15)
 
