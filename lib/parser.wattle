@@ -167,9 +167,13 @@
     :cmd (/ (* :type (constant :command)
                :begin ($)
                "**"
-               :value (% (* (if-not (set "-*") :qch) (any (if-not "*" :qch))))
+               :value (% (* (if-not (+ "*" :flag) :qch) (any (if-not "*" :qch))))
                "**"
                :end ($)) ~table)
+    ; predoc: text that is an option rather than a command (`-` or `--`
+    ; followed by a character that does not make it an arrow or operator, such
+    ; as `->` or `-=`)
+    :flag (* "-" (? "-") (if-not (set "-<=>* \t") 1))
     ; predoc: arguments
     :args (+ :args-alt :args-opt :args-seq)
     :args-alt (/ (* :type (constant :args)
@@ -209,7 +213,7 @@
     :arg-o (/ (* :type (constant :arg)
                  :kind (constant :opt)
                  :begin ($)
-                 "**-"
+                 "**" (> 0 :flag) "-"
                  :value '(some (if-not "*" :ch))
                  "**"
                  :end ($))

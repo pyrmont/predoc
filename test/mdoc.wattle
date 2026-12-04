@@ -369,4 +369,11 @@
     """)
   (is (== expect actual)))
 
+(defn render-str [input]
+  (render-doc "test" (parse-blocks input)))
+
+(deftest mdoc-option-like-command
+  (is (== ".Ic ->\n.Ic -=\n.Ic -\n.Fl f\n.Fl \"-fly\"\n.Fl \"1x\"\n.Fl @\n"
+          (render-str "**->** **-=** **-** **-f** **--fly** **-1x** **-@**"))))
+
 (run-tests!)

@@ -6,6 +6,8 @@ since the most recent release are under Unreleased.
 ## Unreleased
 
 - Require Zig 0.17.1 to build Predoc from source, because Wattle now needs it.
+- Treat text in `**` that begins with `-` or `--` followed by `-`, `<`, `=`,
+  `>` or nothing, such as `**->**`, as a command rather than an option.
 
 ## 0.5.0 (2026-10-15)
 

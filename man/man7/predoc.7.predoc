@@ -478,7 +478,10 @@ Arguments (Options)
 -------------------
 
 An option is denoted by ``**`` on either side of text. The option name must
-begin with ``-``. Long options begin with ``--``.
+begin with ``-``. Long options begin with ``--``. Text that begins with ``-``
+or ``--`` followed by ``-``, ``<``, ``=``, ``>`` or nothing, such as ``->``, is
+a command rather than an option. To write any other text that begins with ``-``
+as a command, escape the ``-`` with ``\``, as in ``**\-x**``.
 
 ````
 If flying is enabled, use **-f** or **--fly**.
