@@ -119,6 +119,17 @@
   (unless (ending-nl? b)
     (buffer/push! b nl)))
 
+(defn- inline-macro-line? [b]
+  (def inlines ["Ar" "Cm" "Ec" "Em" "Ev" "Fl" "Ic" "Lk" "Nm" "No" "Oc" "Ql"
+                "Sx" "Sy" "Xr"])
+  (var i (- (length b) 2))
+  (while (and (>= i 0) (not= nl (get b i)))
+    (-- i))
+  (def line (string/slice b (inc i) -2))
+  (and (string/has-prefix? "." line)
+       (index-of (string/slice line 1 3) inlines)
+       (or (= 3 (length line)) (= sp (get line 3)))))
+
 (defn- trailing-delim [s start]
   (peg/match `(* (some '(set ~(string trail-delims "}"))) (+ (set " \t") -1)) s start))
 
@@ -177,6 +188,17 @@
   (var cnt 0) ; used to keep line length below 80 'bytes'
   (var i 0)
   (def len (length s))
+  ; a word that directly follows an inline macro is joined to it with Ns
+  (when (and (ending-nl? b) (inline-macro-line? b))
+    (def end-pat `(+ (set " \t") (* (some (set ~(string trail-delims "}")))
+                                    (+ (set " \t") -1))))
+    (when (def word (first (peg/match `(<- (some (if-not ~end-pat 1))) s)))
+      (buffer/popn! b 1)
+      (buffer/push! b " Ns ")
+      (each ch (protect-arg word)
+        (buffer/push! b (case ch bs "\\e" dq "\\(dq" ch)))
+      (buffer/push! b nl)
+      (set i (length word))))
   (var can-break? false)
   (while (< i len)
     (when (and can-break? (> cnt 60))

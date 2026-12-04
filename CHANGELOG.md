@@ -18,6 +18,8 @@ since the most recent release are under Unreleased.
   `(**?** _p_), (**opt** _p_)` has no stray spaces.
 - Treat `...` after a command, as in `(**sequence** ...)`, as it is treated
   after an argument.
+- Join a word that directly follows an inline element to it with `Ns`, so
+  `_i_th` renders as "ith" rather than "i th".
 
 ## 0.5.0 (2026-10-15)
 

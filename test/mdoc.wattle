@@ -434,4 +434,15 @@
     """)
   (is (== expect (render-str input))))
 
+(deftest mdoc-word-after-macro
+  (def expect
+    """
+    .Ar i Ns th ,
+    .Ic f Ns (x )
+    and
+    .Sy bold Ns er
+
+    """)
+  (is (== expect (render-str "_i_th, **f**(x) and __bold__er"))))
+
 (run-tests!)
