@@ -105,3 +105,13 @@ jobs:
         files: ./artifacts/*
         overwrite_files: false
         tag_name: ${{ inputs.version }}
+
+  pages:
+    needs: release
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    uses: ./.github/workflows/pages.yml
+    with:
+      ref: ${{ inputs.version }}
