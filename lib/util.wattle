@@ -1,20 +1,20 @@
 (def sep (get {:windows "\\" :cygwin "\\" :mingw "\\"} (os/which) "/"))
 
 (def pathg
-  `{:main (* (+ :abspath :relpath) -1)
-    :abspath (* :root (any :relpath))
-    :relpath (* :part (any (* :sep :part)))
-    :root '(+ "/" (* (? (* :a ":")) "\\"))
+  `{:main (seq (alt :abspath :relpath) -1)
+    :abspath (seq :root (any :relpath))
+    :relpath (seq :part (any (seq :sep :part)))
+    :root ($ (alt "/" (seq (? (seq :a ":")) "\\")))
     :sep ~sep
-    :part (* (+ :quoted :unquoted) (> (+ :sep -1)))
-    :quoted (* "\"" '(some (+ "\\\\" "\\\"" (* (! "\"") 1))) "\"")
-    :unquoted '(some (+ :escaped (* (! (set "\"\\/ ")) 1)))
-    :escaped (* "\\" 1)})
+    :part (seq (alt :quoted :unquoted) (> (alt :sep -1)))
+    :quoted (seq "\"" ($ (some (alt "\\\\" "\\\"" (seq (not "\"") 1)))) "\"")
+    :unquoted ($ (some (alt :escaped (seq (not (set "\"\\/ ")) 1))))
+    :escaped (seq "\\" 1)})
 
 (defn abspath?
   [path]
   (if (= :windows (os/which))
-    (peg/match `(* (? (* :a ":")) "\\") path)
+    (peg/match `(seq (? (seq :a ":")) "\\") path)
     (string/has-prefix? "/" path)))
 
 (defn abspath

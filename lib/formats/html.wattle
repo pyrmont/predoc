@@ -82,7 +82,7 @@
     (buffer/push! b nl)))
 
 (defn- trailing-delim [s start]
-  (peg/match '(* (some '(set ".,:;?!)")) (+ (set " \t") -1)) s start))
+  (peg/match '(seq (some ($ (set ".,:;?!)"))) (alt (set " \t") -1)) s start))
 
 (defn- parse-date [s]
   (def months {"1" "January" "2" "February" "3" "March" "4" "April" "5" "May"
@@ -94,19 +94,19 @@
     (string m " " d ", " y))
   (defn date-us [m d y]
     (string m " " d ", " y))
-  (def month-peg (apply tuple '+ (values months)))
+  (def month-peg (apply tuple 'alt (values months)))
   (try
     (first
-      (peg/match `{:main (+ :ymd :us :uk)
-                   :1-9 (* (? "0") '(range "19"))
-                   :year '(4 :d)
-                   :mon (+ '"10" '"11" '"12" :1-9)
-                   :day (+ '(* "3" (set "01")) '(* (set "12") :d) :1-9)
+      (peg/match `{:main (alt :ymd :us :uk)
+                   :1-9 (seq (? "0") ($ (range "19")))
+                   :year ($ (4 :d))
+                   :mon (alt ($ "10") ($ "11") ($ "12") :1-9)
+                   :day (alt ($ (seq "3" (set "01"))) ($ (seq (set "12") :d)) :1-9)
                    :sep (set "-/")
-                   :ymd (/ (* :year :sep :mon :sep :day) ~date-ymd)
-                   :month (capture ~month-peg)
-                   :uk (/ (* :day " " :month (? ", ") :year) ~date-uk)
-                   :us (/ (* :month " " :day ", " :year ) ~date-us)} s))
+                   :ymd (! (seq :year :sep :mon :sep :day) ~date-ymd)
+                   :month ($ ~month-peg)
+                   :uk (! (seq :day " " :month (? ", ") :year) ~date-uk)
+                   :us (! (seq :month " " :day ", " :year ) ~date-us)} s))
     ([_e]
      (error "could not parse date in frontmatter"))))
 
@@ -186,8 +186,8 @@
   (set no-author? true)
   (buffer-line b """<h2 class="section">Authors</h2>""")
   (each a authors
-    (when (def m (peg/match '(* '(some (if-not " <" 1))
-                                (? (* " <" '(to ">") ">"))) a))
+    (when (def m (peg/match '(seq ($ (some (if-not " <" 1)))
+                                  (? (seq " <" ($ (to ">")) ">"))) a))
       (def [name email] m)
       (buffer/push! b """<span class="author-name">""" name """</span>""")
       (if email
@@ -357,7 +357,7 @@
   (def end? (get args 0))
   (if (not end?)
     (do
-      (def [title sec] (peg/match `(* '(* :w (any (+ :w "-")))  "(" ':d+ ")") (get fm :title)))
+      (def [title sec] (peg/match `(seq ($ (seq :w (any (alt :w "-"))))  "(" ($ :d+) ")") (get fm :title)))
       (def sec-name
         (case sec
           "1" "General Commands Manual"

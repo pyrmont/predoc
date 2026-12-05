@@ -9,7 +9,7 @@
 (defn- update-edn
   [path new-ver]
   (def contents (slurp path))
-  (def curr-ver (first (peg/match `(* (thru ":version \"") '(to "\""))
+  (def curr-ver (first (peg/match `(seq (thru ":version \"") ($ (to "\"")))
                                   contents)))
   (if (nil? curr-ver)
     (error (string path " missing version line")))
@@ -22,7 +22,7 @@
 (defn- update-predoc
   [path new-ver]
   (def contents (slurp path))
-  (def curr-ver (first (peg/match `(* (thru "Version: ") '(to "\n")) contents)))
+  (def curr-ver (first (peg/match `(seq (thru "Version: ") ($ (to "\n"))) contents)))
   (if (nil? curr-ver)
     (error (string path " missing version line")))
   (def curr-line (string "Version: " curr-ver))
