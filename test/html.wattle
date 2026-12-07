@@ -225,4 +225,21 @@
         """<p>In <span class="path">lib/&lt;name&gt;/</span>, see <span class="ev">$HOME</span>.</p>"""
         actual)))
 
+(deftest html-synopsis-forms
+  (def input
+    (string "SYNOPSIS\n========\n\n"
+            "**foo** [**-c** | **--color**] [**-p** _path_ |\n"
+            "        **--prefix** _path_] _sub_\n"
+            "**foo** ***help*** _sub_\n"))
+  (def actual (render-doc "test" (parse-blocks input)))
+  (def expect
+    (string """<p class="synopsis"><span class="name">foo</span><span class="rest"> """
+            """<span class="optional">[<span class="arg-opt">-c</span> | <span class="arg-opt">--color</span>]</span> """
+            """<span class="optional">[<span class="arg-opt">-p</span> <span class="arg-param">path</span> | """
+            """<span class="arg-opt">--prefix</span> <span class="arg-param">path</span>]</span> """
+            """<span class="arg-param">sub</span></span></p>"""
+            """<p class="synopsis"><span class="name">foo</span><span class="rest"> """
+            """<span class="arg-mod">help</span> <span class="arg-param">sub</span></span></p>"""))
+  (is (string/find expect actual)))
+
 (run-tests!)

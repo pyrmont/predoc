@@ -165,13 +165,13 @@
   (def an-optional? (= :optional (get node :kind)))
   (def an-alternate? (= :alternate (get node :kind)))
   (when an-optional?
-    (buffer/push! b """<span class="optional">"""))
+    (buffer/push! b """<span class="optional">["""))
   (var first? true)
   (each arg (get node :value)
     (when an-alternate?
       (if first?
         (set first? false)
-        (buffer/push! b "|")))
+        (buffer/push! b " | ")))
     (cond
       (= " " arg)
       (buffer/push! b arg)
@@ -182,7 +182,7 @@
       (= :args (get arg :type))
       (render-args b arg)))
   (when an-optional?
-    (buffer/push! b "</span>")))
+    (buffer/push! b "]</span>")))
 
 (defn- render-authors [b]
   (when no-author?
@@ -317,23 +317,47 @@
   (buffer-esc b (get node :value))
   (buffer/push! b "</pre>"))
 
+(defn- blank? [v]
+  (and (string? v) (empty? (string/trim v))))
+
+; Splits the children of a SYNOPSIS paragraph into its forms. Each form begins
+; with a command at the beginning of a line. Whitespace between forms is
+; dropped.
+(defn- synopsis-forms [children]
+  (def forms ![])
+  (var form nil)
+  (each v children
+    (when (or (nil? form)
+              (and (table? v) (= :command (get v :type)) (get v :bol)))
+      (set form ![])
+      (array/push! forms form))
+    (array/push! form v))
+  (each form forms
+    (while (and (> (length form) 1) (blank? (last form)))
+      (array/pop! form)))
+  forms)
+
+; Each form is written as its own paragraph of a name and the rest of the
+; form, so that each form begins a new line and the stylesheet can indent its
+; continuation.
 (defn- render-para-syn [b node]
   (def children (get node :value))
   (unless children
     (break))
-  (buffer/push! b """<p class="synopsis">""")
-  (def name (first children))
-  (if (string? name)
-    (render-string b name)
-    (render b name))
-  (buffer/push! b """<span class="rest">""")
-  (var i 1)
-  (while (def v (get children i))
-    (if (string? v)
-      (render-string b v)
-      (render b v))
-    (++ i))
-  (buffer/push! b """</span></p>"""))
+  (each form (synopsis-forms children)
+    (buffer/push! b """<p class="synopsis">""")
+    (def name (first form))
+    (if (string? name)
+      (render-string b name)
+      (render b name))
+    (buffer/push! b """<span class="rest">""")
+    (var i 1)
+    (while (def v (get form i))
+      (if (string? v)
+        (render-string b v)
+        (render b v))
+      (++ i))
+    (buffer/push! b """</span></p>""")))
 
 (defn- render-para [b node]
   (if (= "SYNOPSIS" section)

@@ -36,6 +36,11 @@ since the most recent release are under Unreleased.
 - Write paths and environment variables in HTML inline and with `<`, `>` and
   `&` escaped, so `` `lib/<name>/` `` displays its placeholder and no space
   appears before punctuation that follows.
+- Write each form in SYNOPSIS in HTML as its own paragraph, so forms no
+  longer run together on one line.
+- Write the brackets around optional arguments in HTML and put spaces around
+  the `|` between alternatives, as mdoc does, so `[-c | --color]` no longer
+  renders as `-c|--color`.
 
 ## 0.5.0 (2026-10-15)
 

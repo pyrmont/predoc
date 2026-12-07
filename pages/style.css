@@ -168,6 +168,14 @@ div.manpage p.synopsis {
   grid-template-columns: auto 1fr;
 }
 
+div.manpage p.synopsis + p.synopsis {
+  margin-top: 0;
+}
+
+div.manpage p.synopsis:has(+ p.synopsis) {
+  margin-bottom: 0;
+}
+
 div.manpage p.synopsis span.name {
   grid-column: 1;
 }
