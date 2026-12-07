@@ -19,12 +19,15 @@ jobs:
           - os: macos-latest
             platform: macos
             arch: aarch64
+            target: aarch64-macos
           - os: ubuntu-24.04-arm
             platform: linux
             arch: aarch64
+            target: aarch64-linux-musl
           - os: ubuntu-latest
             platform: linux
             arch: x86_64
+            target: x86_64-linux-musl
     runs-on: ${{ matrix.os }}
     steps:
       - name: Check out Predoc
@@ -47,8 +50,11 @@ jobs:
       - name: Run Wattle tests
         run: ../wattle/zig-out/bin/wattle test
         working-directory: predoc
+      # An explicit target makes Zig compile for the baseline CPU of the
+      # architecture rather than the runner's CPU, so the binaries run on CPUs
+      # without extensions such as AVX-512 or SVE.
       - name: Build Predoc
-        run: ../wattle/zig-out/bin/wattle -p ../wattle/zig-out build exe --release fast
+        run: ../wattle/zig-out/bin/wattle -p ../wattle/zig-out build exe --release fast --target "${{ matrix.target }}"
         working-directory: predoc
       - name: Package Predoc
         run: |
