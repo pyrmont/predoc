@@ -25,16 +25,24 @@ changes it lists: a patch-level version such as 0.2.7 for fixes and a
 minor-level version such as 0.3.0 for new behaviour. Edit the section until it
 describes the release.
 
-Pass the Predoc version without its `v` prefix to the version script:
+Pass the Predoc version without its `v` prefix to the version script and then
+to the prepare script:
 
 ```console
 $ wattle res/tools/version.wattle 0.2.6
+$ wattle res/tools/prepare-release.wattle 0.2.6
 ```
 
-The script updates `info.edn`, the Predoc manpage sources and the generated
-mdoc manpages, and replaces the Unreleased heading of `CHANGELOG.md` with the
-version and the date. It stops before writing anything if `CHANGELOG.md` has no
-Unreleased section. Review and test the result:
+The version script updates `info.edn`, the Predoc manpage sources and the
+generated mdoc manpages, and replaces the Unreleased heading of `CHANGELOG.md`
+with the version and the date. It stops before writing anything if
+`CHANGELOG.md` has no Unreleased section.
+
+The prepare script rebuilds the browser demo in `pages/predoc` and points
+`pages/index.html` at it, then checks it with `res/tools/wasm-smoke.mjs`, which
+needs Node. It runs after the version script so that the demo reports the
+release's version. The release deploys the `pages` directory from the tag, so
+the demo must be in the release commit. Review and test the result:
 
 ```console
 $ git diff
@@ -42,12 +50,20 @@ $ git diff --check
 $ wattle test
 ```
 
-Stage only the version-related files. Do not accidentally include a locally
-built `predoc` executable or other unrelated files:
+To check the demo in a browser, serve the `pages` directory, open
+<http://localhost:8000/> and stop the server when finished:
+
+```console
+$ python3 -m http.server --directory pages 8000
+```
+
+Stage only the files the two scripts changed. Do not accidentally include a
+locally built `predoc` executable or other unrelated files:
 
 ```console
 $ git add info.edn CHANGELOG.md man/man1/predoc.1 man/man1/predoc.1.predoc
 $ git add man/man7/predoc.7 man/man7/predoc.7.predoc
+$ git add pages/index.html pages/predoc
 $ git commit -m "Prepare for v0.2.6 release"
 $ git push origin master
 ```
@@ -105,29 +121,12 @@ $ git push origin master
 From then on, each change worth recording adds an entry to the Unreleased
 section of `CHANGELOG.md`.
 
-## 6. Update the Browser Runtime
+## Updating the Website Between Releases
 
-Rebuild the web program and verify it:
-
-```console
-$ wattle res/tools/wasm.wattle
-$ node res/tools/wasm-smoke.mjs
-$ python3 -m http.server --directory pages 8000
-```
-
-Open <http://localhost:8000/> and check the browser demo. Stop the server when
-finished.
-
-Review and commit the new files in `pages/predoc` (the old ones are deleted) and
-the updated reference in `pages/index.html`. Historically this follow-up commit
-has been named:
-
-```text
-Update WebAssembly blob
-```
-
-Push the commit to deploy the updated `pages` directory:
+The release workflow deploys the website in `pages` from the tag. To deploy a
+change to `pages` before the next release, such as a rebuilt demo, commit and
+push it, then run the `pages` workflow with the ref to deploy:
 
 ```console
-$ git push origin master
+$ gh workflow run pages.yml -f ref=master
 ```

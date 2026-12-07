@@ -1,0 +1,28 @@
+; Update the files a release commit includes besides those the version tool
+; changes. Run from anywhere with `wattle res/tools/prepare-release.wattle
+; <version>` after `res/tools/version.wattle <version>`, so that info.edn has
+; the version. This rebuilds the web program in pages/predoc, which the release
+; deploys to the project's website, and checks it with the smoke test, which
+; needs Node. Nothing is committed.
+
+(import ../../lib/util)
+(import ./wasm)
+
+(defn main
+  [script & args]
+  (def version (get args 0))
+  (unless version
+    (error "usage: wattle res/tools/prepare-release.wattle <version>"))
+  (wasm/main script)
+  (def threeup (comp util/parent util/parent util/parent))
+  (def root (-> (dyn :current-file) util/abspath threeup))
+  (os/cd root)
+  (def smoke (string "res" util/sep "tools" util/sep "wasm-smoke.mjs"))
+  (def proc (os/spawn ["node" smoke] :p {:out :pipe}))
+  (def out (:read (proc :out) :all))
+  (:wait proc)
+  (unless (zero? (get proc :return-code))
+    (error "the web program failed the smoke test"))
+  (prin out)
+  (unless (string/find (string "(predoc " version ")") out)
+    (error (string "the web program does not report version " version))))
