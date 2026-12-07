@@ -10,6 +10,16 @@
                                       "use '-'.")
                        :proxy "path"
                        :req?  true}
+           "--after-body" {:help  (string "The path for an HTML fragment to insert at the "
+                                          "end of the body. The output is a complete HTML "
+                                          "page. Only valid with the html format.")
+                           :kind  :single
+                           :proxy "path"}
+           "--before-body" {:help  (string "The path for an HTML fragment to insert at the "
+                                           "start of the body. The output is a complete "
+                                           "HTML page. Only valid with the html format.")
+                            :kind  :single
+                            :proxy "path"}
            "--css"    {:help  (string "The path for the stylesheet. If a value is set, "
                                       "the output is a complete HTML page that links to "
                                       "the stylesheet and the stylesheet is written to "
@@ -18,6 +28,11 @@
                        :kind  :single
                        :proxy "path"
                        :short "c"}
+           "--css-href" {:help  (string "The URL of a stylesheet to link without writing "
+                                        "it. The output is a complete HTML page. Cannot be "
+                                        "used with --css. Only valid with the html format.")
+                         :kind  :single
+                         :proxy "url"}
            "--format" {:help    (string "The format to use for the output. Valid values "
                                         "are edn, html, json and mdoc.")
                        :default "mdoc"
@@ -40,6 +55,17 @@
                        :kind  :single
                        :proxy "path"
                        :short "o"}
+           "--xref-prefix" {:help  (string "Link only references to pages whose names "
+                                           "begin with this prefix. Can be given more "
+                                           "than once. Only valid with --xref-url.")
+                            :kind  :multi
+                            :proxy "prefix"}
+           "--xref-url" {:help  (string "The URL template for links from references to "
+                                        "other pages. {name} and {section} are replaced "
+                                        "by the name and section of the page. Only valid "
+                                        "with the html format.")
+                         :kind  :single
+                         :proxy "template"}
            "-------------------------------------------"
            "--version" {:help  "Show version information."
                         :kind  :flag
@@ -86,6 +112,20 @@
       (def css-path (opts "css"))
       (if (and (not (nil? css-path)) (not= :html format))
         (error "stylesheet only valid with html format"))
+      (def css-url (opts "css-href"))
+      (def before-path (opts "before-body"))
+      (def after-path (opts "after-body"))
+      (def xref-url (opts "xref-url"))
+      (def xref-prefixes (opts "xref-prefix"))
+      (each [opt v] [["--css-href" css-url] ["--before-body" before-path]
+                     ["--after-body" after-path] ["--xref-url" xref-url]]
+        (if (and (not (nil? v)) (not= :html format))
+          (error (string opt " only valid with html format"))))
+      (if (and css-path css-url)
+        (error "cannot use both --css and --css-href"))
+      (if (and xref-prefixes (nil? xref-url))
+        (error "--xref-prefix only valid with --xref-url"))
+      (def page? (or css-path css-url before-path after-path))
       ; set input path
       (def i-path (params :input))
       ; set intermediate name
@@ -124,10 +164,14 @@
               [name (build-str i-path 0 end-o ext)]))))
       ; set link to stylesheet, relative to the directory of the output
       (def css-href
-        (unless (nil? css-path)
+        (if (nil? css-path)
+          css-url
           (if (= "-" o-path*)
             css-path
             (util/relpath (util/parent (util/abspath o-path*)) css-path))))
+      ; read fragments
+      (def before-body (unless (nil? before-path) (slurp before-path)))
+      (def after-body (unless (nil? after-path) (slurp after-path)))
       ; read input
       (def input (if (= "-" i-path)
                    (file/read stdin :all)
@@ -140,10 +184,16 @@
                     :edn
                     p/predoc->edn
                     :html
-                    (if (nil? css-path)
-                      (fn [r] (p/predoc->html name* r :no-ad? no-ad?))
+                    (if page?
                       (fn [r] (p/predoc->html-page name* r :no-ad? no-ad?
-                                                   :css-path css-href)))
+                                                   :css-path css-href
+                                                   :before-body before-body
+                                                   :after-body after-body
+                                                   :xref-url xref-url
+                                                   :xref-prefixes xref-prefixes))
+                      (fn [r] (p/predoc->html name* r :no-ad? no-ad?
+                                              :xref-url xref-url
+                                              :xref-prefixes xref-prefixes)))
                     :json
                     p/predoc->json
                     :mdoc

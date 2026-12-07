@@ -23,6 +23,16 @@ since the most recent release are under Unreleased.
 - Join names separated by commas in NAME with the comma rather than an empty
   `Nd` line, and report an error for other text in NAME rather than crashing
   or writing a malformed `Nd` line.
+- Add `--xref-url` and `--xref-prefix` to render references to other man
+  pages in HTML as links, such as `--xref-url '{name}.{section}.html'`.
+- Add `--css-href` to link a stylesheet in an HTML page without writing it.
+- Add `--before-body` and `--after-body` to insert an HTML fragment at the
+  start or end of the body of an HTML page.
+- Give the Authors heading in HTML the id `AUTHORS` and write it in upper case,
+  like other section headings.
+- Write paths and environment variables in HTML inline and with `<`, `>` and
+  `&` escaped, so `` `lib/<name>/` `` displays its placeholder and no space
+  appears before punctuation that follows.
 
 ## 0.5.0 (2026-10-15)
 

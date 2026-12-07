@@ -17,6 +17,8 @@
 (var- progname nil)
 (var- section nil)
 (var- subsection nil)
+(var- xref-url nil)
+(var- xref-prefixes nil)
 
 (defn reset []
   (array/clear! authors)
@@ -25,7 +27,9 @@
   (set progname nil)
   (set no-author? true)
   (set section nil)
-  (set subsection nil))
+  (set subsection nil)
+  (set xref-url nil)
+  (set xref-prefixes nil))
 
 (defn- buffer-esc [b s & args]
   (def inline? (get args 0))
@@ -184,7 +188,7 @@
   (when no-author?
     (break))
   (set no-author? true)
-  (buffer-line b """<h2 class="section">Authors</h2>""")
+  (buffer-line b """<h2 class="section" id="AUTHORS">AUTHORS</h2>""")
   (each a authors
     (when (def m (peg/match '(seq ($ (some (if-not " <" 1)))
                                   (? (seq " <" ($ (to ">")) ">"))) a))
@@ -232,7 +236,9 @@
   (buffer/push! b "</em>"))
 
 (defn- render-env-var [b node]
-  (buffer-line b """<span class="ev">""" (get node :value) "</span>"))
+  (buffer/push! b """<span class="ev">""")
+  (buffer-esc b (get node :value) true)
+  (buffer/push! b "</span>"))
 
 (defn- render-h [b node]
   (def v (string/join " " (get node :value)))
@@ -341,9 +347,9 @@
       (buffer/push! b "</p>"))))
 
 (defn- render-path [b node]
-  (buffer-line b """<span class="path">""")
-  (buffer-line b (get node :value))
-  (buffer-line b """</span>"""))
+  (buffer/push! b """<span class="path">""")
+  (buffer-esc b (get node :value) true)
+  (buffer/push! b """</span>"""))
 
 (defn- render-strong [b node]
   (buffer/push! b "<strong>")
@@ -411,11 +417,33 @@
     (buffer-line b "</tr>"))
   (buffer-line b "</table>"))
 
+(defn- xref-linked? [name]
+  (when xref-url
+    (if (or (nil? xref-prefixes) (empty? xref-prefixes))
+      true
+      (do
+        (var found? false)
+        (each prefix xref-prefixes
+          (if (string/has-prefix? prefix name)
+            (set found? true)))
+        found?))))
+
+(defn- xref-href [name sec]
+  (->> xref-url
+       (string/replace-all "{name}" name)
+       (string/replace-all "{section}" sec)))
+
 (defn- render-xref [b node]
   (def v (get node :value))
   (case (get node :kind)
     :manual
-    (buffer/push! b """<span class="xref">""" (get v 0) "(" (get v 1) ")</span>")
+    (let [[name sec] v]
+      (if (xref-linked? name)
+        (do
+          (buffer/push! b "<a class=\"xref\" href=\"")
+          (buffer-attr b (xref-href name sec))
+          (buffer/push! b "\">" name "(" sec ")</a>"))
+        (buffer/push! b """<span class="xref">""" name "(" sec ")</span>")))
     :section
     (do
       (buffer/push! b """<a href="#""")
@@ -505,8 +533,10 @@
   (when (def fm (doc-frontmatter root))
     (add-licence b fm)))
 
-(defn- render-body [b program root]
+(defn- render-body [b program root xref]
   (set progname program)
+  (set xref-url (get xref :url))
+  (set xref-prefixes (get xref :prefixes))
   (buffer-line b """<div class="manpage">""")
   (def fm (doc-frontmatter root))
   (when fm
@@ -526,13 +556,26 @@
   (buffer/push! b "</div>")
   (reset))
 
-(defn render-doc [program root & {:keys [no-ad?]}]
+(defn- add-include [b s]
+  (when s
+    (buffer/push! b s)
+    (ensure-nl b)))
+
+; The keys xref-url and xref-prefixes turn references to manual pages into
+; links. In xref-url, {name} and {section} are replaced by the name and section
+; of the page. If xref-prefixes is a non-empty list, only references to pages
+; whose names begin with one of the prefixes are links.
+(defn render-doc [program root & {:keys [no-ad? xref-url xref-prefixes]}]
   (def b !"")
   (render-prologue b root :no-ad? no-ad?)
-  (render-body b program root)
+  (render-body b program root {:url xref-url :prefixes xref-prefixes})
   (string b))
 
-(defn render-page [program root & {:keys [no-ad? css-path]}]
+; In addition to the keys of render-doc, render-page takes css-path, the URL of
+; a stylesheet to link, and before-body and after-body, HTML written verbatim
+; at the start and end of the body.
+(defn render-page [program root & {:keys [no-ad? css-path before-body
+                                          after-body xref-url xref-prefixes]}]
   (def title (or (doc-title root) program))
   (def b !"")
   (render-prologue b root :no-ad? no-ad?)
@@ -550,8 +593,10 @@
     (buffer-line b "\">"))
   (buffer-line b "</head>")
   (buffer-line b "<body>")
-  (render-body b program root)
+  (add-include b before-body)
+  (render-body b program root {:url xref-url :prefixes xref-prefixes})
   (ensure-nl b)
+  (add-include b after-body)
   (buffer-line b "</body>")
   (buffer-line b "</html>")
   (string b))

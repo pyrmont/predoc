@@ -8,13 +8,18 @@
   (def root (-?> (peg/match p/grammar predoc) first))
   (or root (error "could not parse input")))
 
-(defn predoc->html [program predoc & {:keys [no-ad?]}]
+(defn predoc->html [program predoc & {:keys [no-ad? xref-url xref-prefixes]}]
   (def ast (predoc->ast predoc))
-  (html/render-doc program ast :no-ad? no-ad?))
+  (html/render-doc program ast :no-ad? no-ad? :xref-url xref-url
+                   :xref-prefixes xref-prefixes))
 
-(defn predoc->html-page [program predoc & {:keys [no-ad? css-path]}]
+(defn predoc->html-page [program predoc & {:keys [no-ad? css-path before-body
+                                                  after-body xref-url
+                                                  xref-prefixes]}]
   (def ast (predoc->ast predoc))
-  (html/render-page program ast :no-ad? no-ad? :css-path css-path))
+  (html/render-page program ast :no-ad? no-ad? :css-path css-path
+                    :before-body before-body :after-body after-body
+                    :xref-url xref-url :xref-prefixes xref-prefixes))
 
 (defn predoc->edn [predoc]
   (->> (predoc->ast predoc)

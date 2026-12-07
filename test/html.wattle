@@ -9,8 +9,11 @@
 (defn render-doc [name blocks]
   (html/render-doc name blocks :no-ad? true))
 
-(defn render-page [name blocks & {:keys [css-path]}]
-  (html/render-page name blocks :no-ad? true :css-path css-path))
+(defn render-page [name blocks & {:keys [css-path before-body after-body
+                                         xref-url xref-prefixes]}]
+  (html/render-page name blocks :no-ad? true :css-path css-path
+                    :before-body before-body :after-body after-body
+                    :xref-url xref-url :xref-prefixes xref-prefixes))
 
 (def- frontmatter
   """
@@ -156,5 +159,56 @@
     </div>
     """)
   (is (== expect actual)))
+
+(deftest html-manual-xref-without-url
+  (def actual (render-doc "test" (parse-blocks "See `foo(1)`.")))
+  (is (string/find """<span class="xref">foo(1)</span>""" actual)))
+
+(deftest html-manual-xref-with-url
+  (def blocks (parse-blocks "See `foo-bar(7)`."))
+  (def actual (html/render-doc "test" blocks :no-ad? true
+                               :xref-url "/man/{name}.{section}.html"))
+  (is (string/find """<a class="xref" href="/man/foo-bar.7.html">foo-bar(7)</a>"""
+                   actual)))
+
+(deftest html-manual-xref-with-prefixes
+  (def blocks (parse-blocks "See `foo(1)`, `bar(1)` and `man(1)`."))
+  (def actual (render-page "test" blocks :xref-url "{name}.{section}.html"
+                           :xref-prefixes ["foo" "bar"]))
+  (is (string/find """<a class="xref" href="foo.1.html">foo(1)</a>""" actual))
+  (is (string/find """<a class="xref" href="bar.1.html">bar(1)</a>""" actual))
+  (is (string/find """<span class="xref">man(1)</span>""" actual)))
+
+(deftest html-manual-xref-url-escaped
+  (def blocks (parse-blocks "See `foo(1)`."))
+  (def actual (html/render-doc "test" blocks :no-ad? true
+                               :xref-url "a&b\"{name}"))
+  (is (string/find "href=\"a&amp;b&quot;foo\"" actual)))
+
+(deftest html-page-with-body-fragments
+  (def blocks (parse-blocks "foo"))
+  (def actual (render-page "test" blocks :before-body "<nav>top</nav>"
+                           :after-body "<footer>end</footer>\n"))
+  (is (string/find "<body>\n<nav>top</nav>\n<div class=\"manpage\">" actual))
+  (is (string/find "</div>\n<footer>end</footer>\n</body>" actual)))
+
+(deftest html-authors-heading-has-id
+  (def input
+    (string "---\n"
+            "Title: TEST(1)\n"
+            "Authors: A Person <a@example.com>\n"
+            "Date: March 15, 2013\n"
+            "Project: Test\n"
+            "Version: 1.0\n"
+            "---\n\n"
+            "foo"))
+  (def actual (render-doc "test" (parse-blocks input)))
+  (is (string/find """<h2 class="section" id="AUTHORS">AUTHORS</h2>""" actual)))
+
+(deftest html-path-inline-and-escaped
+  (def actual (render-doc "test" (parse-blocks "In `lib/<name>/`, see `$HOME`.")))
+  (is (string/find
+        """<p>In <span class="path">lib/&lt;name&gt;/</span>, see <span class="ev">$HOME</span>.</p>"""
+        actual)))
 
 (run-tests!)

@@ -114,6 +114,50 @@
   (is (string/find """<link rel="stylesheet" href="predoc.css">""" page))
   (is (== css/value (slurp "tmp/predoc.css"))))
 
+(deftest cli-html-page-options
+  (spit "tmp/before.html" "<nav><a href=\"index.html\">Home</a></nav>\n")
+  (def [exit-code test-out test-err]
+    (shell-capture ["--no-ad" "--name" "foobar" "--format" "html"
+                    "--css-href" "site.css" "--before-body" "tmp/before.html"
+                    "--xref-url" "{name}.{section}.html" "--xref-prefix" "foo"
+                    "--output" "-" "-"]
+                   (lines-to-stream "See `foobaz(1)` and `man(1)`.\n")))
+  (is (== 0 exit-code))
+  (is (== nil test-err))
+  (is (string/has-prefix? "<!doctype html>" test-out))
+  (is (string/find """<link rel="stylesheet" href="site.css">""" test-out))
+  (is (string/find "<body>\n<nav><a href=\"index.html\">Home</a></nav>\n" test-out))
+  (is (string/find """<a class="xref" href="foobaz.1.html">foobaz(1)</a>""" test-out))
+  (is (string/find """<span class="xref">man(1)</span>""" test-out))
+  (is (nil? (os/stat "site.css"))))
+
+(deftest cli-css-and-css-href-rejected
+  (def [exit-code test-out test-err]
+    (shell-capture ["--name" "foobar" "--format" "html" "--css" "tmp/predoc.css"
+                    "--css-href" "site.css" "--output" "-" "-"]
+                   (lines-to-stream "NAME\n===\n")))
+  (is (== 1 exit-code))
+  (is (== nil test-out))
+  (is (string/has-prefix? "error: cannot use both --css and --css-href" test-err)))
+
+(deftest cli-xref-url-rejected-for-mdoc
+  (def [exit-code test-out test-err]
+    (shell-capture ["--name" "foobar" "--xref-url" "{name}.html"
+                    "--output" "-" "-"]
+                   (lines-to-stream "NAME\n===\n")))
+  (is (== 1 exit-code))
+  (is (== nil test-out))
+  (is (string/has-prefix? "error: --xref-url only valid with html format" test-err)))
+
+(deftest cli-xref-prefix-requires-url
+  (def [exit-code test-out test-err]
+    (shell-capture ["--name" "foobar" "--format" "html" "--xref-prefix" "foo"
+                    "--output" "-" "-"]
+                   (lines-to-stream "NAME\n===\n")))
+  (is (== 1 exit-code))
+  (is (== nil test-out))
+  (is (string/has-prefix? "error: --xref-prefix only valid with --xref-url" test-err)))
+
 (deftest cli-edn-format
   (def [exit-code test-out test-err]
     (shell-capture ["--name" "foobar" "--format" "edn" "--output" "-" "-"]
