@@ -1,8 +1,8 @@
-import { start } from "./wasi-4db9694820d0dc6b.js";
+import { start } from "./wasi-ceb0ea1f9be81771.js";
 
 export async function load({
-  wasm = new URL("./wattle-4db9694820d0dc6b.wasm", import.meta.url),
-  image = new URL("./dingus-4db9694820d0dc6b.wimage", import.meta.url),
+  wasm = new URL("./wattle-ceb0ea1f9be81771.wasm", import.meta.url),
+  image = new URL("./dingus-ceb0ea1f9be81771.wimage", import.meta.url),
 } = {}) {
   const [binary, bytes] = await Promise.all([
     fetch(wasm).then((response) => response.arrayBuffer()),

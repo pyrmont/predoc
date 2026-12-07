@@ -3,7 +3,7 @@
 Each release lists what changed since the release before it. The changes made
 since the most recent release are under Unreleased.
 
-## Unreleased
+## 0.6.1 (2026-12-07)
 
 - Build the release binaries for the baseline CPU of each architecture rather
   than the CPU of the build runner, so the Linux binaries no longer crash on
