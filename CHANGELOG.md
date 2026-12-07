@@ -3,7 +3,7 @@
 Each release lists what changed since the release before it. The changes made
 since the most recent release are under Unreleased.
 
-## Unreleased
+## 0.6.0 (2026-12-07)
 
 - Require Zig 0.17.1 to build Predoc from source, because Wattle now needs it.
 - Treat text in `**` that begins with `-` or `--` followed by `-`, `<`, `=`,
