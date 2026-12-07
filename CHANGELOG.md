@@ -5,6 +5,10 @@ since the most recent release are under Unreleased.
 
 ## Unreleased
 
+- Build the release binaries for the baseline CPU of each architecture rather
+  than the CPU of the build runner, so the Linux binaries no longer crash on
+  CPUs without AVX-512 (x86_64) or SVE (aarch64).
+
 ## 0.6.0 (2026-12-07)
 
 - Require Zig 0.17.1 to build Predoc from source, because Wattle now needs it.
