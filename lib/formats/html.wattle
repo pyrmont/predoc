@@ -18,7 +18,7 @@
 (var- section nil)
 (var- subsection nil)
 (var- xref-url nil)
-(var- xref-prefixes nil)
+(var- xref-pages nil)
 
 (defn reset []
   (array/clear! authors)
@@ -29,7 +29,7 @@
   (set section nil)
   (set subsection nil)
   (set xref-url nil)
-  (set xref-prefixes nil))
+  (set xref-pages nil))
 
 (defn- buffer-esc [b s & args]
   (def inline? (get args 0))
@@ -417,16 +417,10 @@
     (buffer-line b "</tr>"))
   (buffer-line b "</table>"))
 
-(defn- xref-linked? [name]
-  (when xref-url
-    (if (or (nil? xref-prefixes) (empty? xref-prefixes))
-      true
-      (do
-        (var found? false)
-        (each prefix xref-prefixes
-          (if (string/has-prefix? prefix name)
-            (set found? true)))
-        found?))))
+(defn- xref-linked? [name sec]
+  (and xref-url
+       (or (nil? xref-pages)
+           (get xref-pages (string name "(" sec ")")))))
 
 (defn- xref-href [name sec]
   (->> xref-url
@@ -438,7 +432,7 @@
   (case (get node :kind)
     :manual
     (let [[name sec] v]
-      (if (xref-linked? name)
+      (if (xref-linked? name sec)
         (do
           (buffer/push! b "<a class=\"xref\" href=\"")
           (buffer-attr b (xref-href name sec))
@@ -536,7 +530,7 @@
 (defn- render-body [b program root xref]
   (set progname program)
   (set xref-url (get xref :url))
-  (set xref-prefixes (get xref :prefixes))
+  (set xref-pages (get xref :pages))
   (buffer-line b """<div class="manpage">""")
   (def fm (doc-frontmatter root))
   (when fm
@@ -556,26 +550,19 @@
   (buffer/push! b "</div>")
   (reset))
 
-(defn- add-include [b s]
-  (when s
-    (buffer/push! b s)
-    (ensure-nl b)))
-
-; The keys xref-url and xref-prefixes turn references to manual pages into
+; The keys xref-url and xref-pages turn references to manual pages into
 ; links. In xref-url, {name} and {section} are replaced by the name and section
-; of the page. If xref-prefixes is a non-empty list, only references to pages
-; whose names begin with one of the prefixes are links.
-(defn render-doc [program root & {:keys [no-ad? xref-url xref-prefixes]}]
+; of the page. If xref-pages is set, only references to pages that are keys
+; in it, written as name(section), are links.
+(defn render-doc [program root & {:keys [no-ad? xref-url xref-pages]}]
   (def b !"")
   (render-prologue b root :no-ad? no-ad?)
-  (render-body b program root {:url xref-url :prefixes xref-prefixes})
+  (render-body b program root {:url xref-url :pages xref-pages})
   (string b))
 
 ; In addition to the keys of render-doc, render-page takes css-path, the URL of
-; a stylesheet to link, and before-body and after-body, HTML written verbatim
-; at the start and end of the body.
-(defn render-page [program root & {:keys [no-ad? css-path before-body
-                                          after-body xref-url xref-prefixes]}]
+; a stylesheet to link.
+(defn render-page [program root & {:keys [no-ad? css-path xref-url xref-pages]}]
   (def title (or (doc-title root) program))
   (def b !"")
   (render-prologue b root :no-ad? no-ad?)
@@ -593,10 +580,96 @@
     (buffer-line b "\">"))
   (buffer-line b "</head>")
   (buffer-line b "<body>")
-  (add-include b before-body)
-  (render-body b program root {:url xref-url :prefixes xref-prefixes})
+  (render-body b program root {:url xref-url :pages xref-pages})
   (ensure-nl b)
-  (add-include b after-body)
   (buffer-line b "</body>")
   (buffer-line b "</html>")
+  (string b))
+
+; The text of a node without markup.
+(defn- plain-text [node]
+  (cond
+    (string? node)
+    node
+    (= :xref (get node :type))
+    (let [v (get node :value)]
+      (if (= :manual (get node :kind))
+        (string (get v 0) "(" (get v 1) ")")
+        (get v 0)))
+    (= :link (get node :type))
+    (let [v (get node :value)]
+      (or (get v 1) (get v 0)))
+    (= :arg (get node :type))
+    (string (if (= :opt (get node :kind)) "-" "") (get node :value))
+    (indexed? (get node :value))
+    (string/join "" (map plain-text (get node :value)))
+    (string (get node :value))))
+
+; The description in the NAME section: the text after ' - ' in its first
+; paragraph.
+(defn- doc-description [root]
+  (var in-name? false)
+  (var result nil)
+  (each node root
+    (when (nil? result)
+      (case (get node :type)
+        :heading
+        (if (= 1 (get node :level))
+          (set in-name? (= "NAME" (string/join " " (get node :value)))))
+        :paragraph
+        (when in-name?
+          (def text (string/join "" (map plain-text (get node :value))))
+          (when (def m (peg/match '(seq (to " - ") " - " (any " ") ($ (some 1))) text))
+            (set result (string/trim (first m))))))))
+  result)
+
+(defn- doc-section [root]
+  (when (def title (doc-title root))
+    (-?> (peg/match '(seq (some (if-not "(" 1)) "(" ($ (some (if-not ")" 1))) ")")
+                    title)
+         first)))
+
+; Replaces each placeholder in the template in a single pass, so text that
+; looks like a placeholder in a replacement is not replaced in turn. Every
+; value except content is escaped.
+(defn- fill-template [b template values]
+  (def len (length template))
+  (var i 0)
+  (while (< i len)
+    (def ch (get template i))
+    (var done? false)
+    (when (= 123 ch)
+      (when (def close (string/find "}" template i))
+        (def key (keyword (string/slice template (inc i) close)))
+        (when (has-key? values key)
+          (def v (get values key))
+          (if (= :content key)
+            (buffer/push! b v)
+            (buffer-attr b v))
+          (set i (inc close))
+          (set done? true))))
+    (unless done?
+      (buffer/push! b ch)
+      (++ i))))
+
+; In addition to the keys of render-doc, render-template takes template, HTML
+; in which {content} is replaced by the rendered page and {title}, {name},
+; {section}, {description}, {date}, {project} and {version} by values from the
+; page. A value the page does not have is replaced by an empty string.
+(defn render-template [program root template & {:keys [no-ad? xref-url xref-pages]}]
+  (def fm (or (doc-frontmatter root) {}))
+  (def content !"")
+  (render-body content program root {:url xref-url :pages xref-pages})
+  (def values
+    {:content (string content)
+     :title (or (get fm :title) program)
+     :name program
+     :section (or (doc-section root) "")
+     :description (or (doc-description root) "")
+     :date (if (get fm :date) (parse-date (get fm :date)) "")
+     :project (or (get fm :project) "")
+     :version (or (get fm :version) "")})
+  (def b !"")
+  (render-prologue b root :no-ad? no-ad?)
+  (fill-template b template values)
   (string b))

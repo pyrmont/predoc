@@ -9,11 +9,9 @@
 (defn render-doc [name blocks]
   (html/render-doc name blocks :no-ad? true))
 
-(defn render-page [name blocks & {:keys [css-path before-body after-body
-                                         xref-url xref-prefixes]}]
+(defn render-page [name blocks & {:keys [css-path xref-url xref-pages]}]
   (html/render-page name blocks :no-ad? true :css-path css-path
-                    :before-body before-body :after-body after-body
-                    :xref-url xref-url :xref-prefixes xref-prefixes))
+                    :xref-url xref-url :xref-pages xref-pages))
 
 (def- frontmatter
   """
@@ -171,12 +169,12 @@
   (is (string/find """<a class="xref" href="/man/foo-bar.7.html">foo-bar(7)</a>"""
                    actual)))
 
-(deftest html-manual-xref-with-prefixes
-  (def blocks (parse-blocks "See `foo(1)`, `bar(1)` and `man(1)`."))
+(deftest html-manual-xref-with-pages
+  (def blocks (parse-blocks "See `foo(1)`, `foo(7)` and `man(1)`."))
   (def actual (render-page "test" blocks :xref-url "{name}.{section}.html"
-                           :xref-prefixes ["foo" "bar"]))
+                           :xref-pages {"foo(1)" true "bar(1)" true}))
   (is (string/find """<a class="xref" href="foo.1.html">foo(1)</a>""" actual))
-  (is (string/find """<a class="xref" href="bar.1.html">bar(1)</a>""" actual))
+  (is (string/find """<span class="xref">foo(7)</span>""" actual))
   (is (string/find """<span class="xref">man(1)</span>""" actual)))
 
 (deftest html-manual-xref-url-escaped
@@ -185,12 +183,28 @@
                                :xref-url "a&b\"{name}"))
   (is (string/find "href=\"a&amp;b&quot;foo\"" actual)))
 
-(deftest html-page-with-body-fragments
-  (def blocks (parse-blocks "foo"))
-  (def actual (render-page "test" blocks :before-body "<nav>top</nav>"
-                           :after-body "<footer>end</footer>\n"))
-  (is (string/find "<body>\n<nav>top</nav>\n<div class=\"manpage\">" actual))
-  (is (string/find "</div>\n<footer>end</footer>\n</body>" actual)))
+(deftest html-template-placeholders
+  (def input
+    (string "---\n"
+            "Title: TEST(1)\n"
+            "Date: 2025/11/05\n"
+            "Project: Test\n"
+            "Version: 1.0\n"
+            "---\n\n"
+            "NAME\n====\n\n"
+            "**test** - tests `{name}` & `foo(1)`\n"))
+  (def template
+    "<title>{title}</title>\n<p>{name} {section} {description} {date} {project} {version} {other}</p>\n{content}\n")
+  (def actual (html/render-template "test" (parse-blocks input) template :no-ad? true))
+  (is (string/has-prefix? "<title>TEST(1)</title>\n" actual))
+  (is (string/find "<p>test 1 tests {name} &amp; foo(1) November 5, 2025 Test 1.0 {other}</p>" actual))
+  (is (string/find "<div class=\"manpage\">" actual))
+  (is (string/find "<span class=\"raw\">{name}</span>" actual)))
+
+(deftest html-template-missing-values
+  (def actual (html/render-template "test" (parse-blocks "foo") "[{section}|{date}|{title}]\n{content}"
+                                    :no-ad? true))
+  (is (string/has-prefix? "[||test]\n<div class=\"manpage\">" actual)))
 
 (deftest html-authors-heading-has-id
   (def input

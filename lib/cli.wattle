@@ -6,33 +6,11 @@
 
 (def config
   "The configuration for Argy-Bargy"
-  {:rules [:input     {:help  (string "The path for the input file. To read from stdin, "
-                                      "use '-'.")
-                       :proxy "path"
-                       :req?  true}
-           "--after-body" {:help  (string "The path for an HTML fragment to insert at the "
-                                          "end of the body. The output is a complete HTML "
-                                          "page. Only valid with the html format.")
-                           :kind  :single
-                           :proxy "path"}
-           "--before-body" {:help  (string "The path for an HTML fragment to insert at the "
-                                           "start of the body. The output is a complete "
-                                           "HTML page. Only valid with the html format.")
-                            :kind  :single
-                            :proxy "path"}
-           "--css"    {:help  (string "The path for the stylesheet. If a value is set, "
-                                      "the output is a complete HTML page that links to "
-                                      "the stylesheet and the stylesheet is written to "
-                                      "this path, overwriting any existing file. Only "
-                                      "valid with the html format.")
-                       :kind  :single
-                       :proxy "path"
-                       :short "c"}
-           "--css-href" {:help  (string "The URL of a stylesheet to link without writing "
-                                        "it. The output is a complete HTML page. Cannot be "
-                                        "used with --css. Only valid with the html format.")
-                         :kind  :single
-                         :proxy "url"}
+  {:rules [:inputs    {:help   (string "The paths for the input files. To read from "
+                                       "stdin, use '-' as the only input.")
+                       :proxy  "path"
+                       :req?   true
+                       :splat? true}
            "--format" {:help    (string "The format to use for the output. Valid values "
                                         "are edn, html, json and mdoc.")
                        :default "mdoc"
@@ -41,7 +19,8 @@
            "--name"   {:help  (string "The name of the program. If a value is not set "
                                       "and input is a file path, use the portion of the "
                                       "file name before the first '.'. If reading from "
-                                      "stdin, a value must be provided or will error.")
+                                      "stdin, a value must be provided or will error. "
+                                      "Cannot be used with multiple inputs.")
                        :kind  :single
                        :short "n"}
            "--no-ad"  {:help  (string "Disable insertion of generated-by message at the "
@@ -51,21 +30,38 @@
            "--output" {:help  (string "The path for the output file. If value is not set "
                                       "and input is a file path, use the portion of the "
                                       "file name before the file extension. To output to "
-                                      "stdout, use '-'.")
+                                      "stdout, use '-'. With multiple inputs, the path "
+                                      "of an existing directory in which to write each "
+                                      "output.")
                        :kind  :single
                        :proxy "path"
                        :short "o"}
-           "--xref-prefix" {:help  (string "Link only references to pages whose names "
-                                           "begin with this prefix. Can be given more "
-                                           "than once. Only valid with --xref-url.")
-                            :kind  :multi
-                            :proxy "prefix"}
-           "--xref-url" {:help  (string "The URL template for links from references to "
-                                        "other pages. {name} and {section} are replaced "
-                                        "by the name and section of the page. Only valid "
-                                        "with the html format.")
+           "-------------------------------------------"
+           "--css"    {:help  (string "The path for the stylesheet. If a value is set, "
+                                      "the output is a complete HTML page that links to "
+                                      "the stylesheet and the stylesheet is written to "
+                                      "this path, overwriting any existing file. Only "
+                                      "valid with the html format.")
+                       :kind  :single
+                       :proxy "path"
+                       :short "c"}
+           "--template" {:help  (string "The path for an HTML template. The output is the "
+                                        "template with {content} replaced by the page and "
+                                        "{title}, {name}, {section}, {description}, {date}, "
+                                        "{project} and {version} by values from the page. "
+                                        "Cannot be used with --css. Only valid with the "
+                                        "html format.")
                          :kind  :single
-                         :proxy "template"}
+                         :proxy "path"
+                         :short "t"}
+           "--xref"   {:help  (string "The URL template for links from references to "
+                                      "other pages. {name} and {section} are replaced "
+                                      "by the name and section of the page. Only "
+                                      "references to pages among the inputs are links. "
+                                      "Only valid with the html format.")
+                       :kind  :single
+                       :proxy "template"
+                       :short "x"}
            "-------------------------------------------"
            "--version" {:help  "Show version information."
                         :kind  :flag
@@ -76,6 +72,41 @@
 
 (defn- build-str [src begin end & args]
   (string (string/slice src begin end) (get args 0)))
+
+; Splits an input path such as dir/name.1.predoc into the name (name), the
+; section (1), the file name without its extension (name.1) and the path
+; without its extension (dir/name.1). Returns nil if the file name has fewer
+; than two '.'.
+(defn- input-parts [i-path]
+  (def begin (or (-?> (string/find-all "/" i-path) last inc) 0))
+  (def ends (string/find-all "." i-path begin))
+  (when (>= (length ends) 2)
+    (def end-o (array/pop! ends))
+    (def end-n (array/pop! ends))
+    {:name (build-str i-path begin end-n)
+     :section (build-str i-path (inc end-n) end-o)
+     :base (build-str i-path begin end-o)
+     :stem (build-str i-path 0 end-o)}))
+
+; Determines the name and output path for one input.
+(defn- name-and-output [i-path name o-path ext out-dir]
+  (def parts (unless (= "-" i-path) (input-parts i-path)))
+  (cond
+    out-dir
+    [(get parts :name)
+     (string out-dir (if (string/has-suffix? "/" out-dir) "" "/")
+             (get parts :base) ext)]
+    (and (not (nil? name)) (not (nil? o-path)))
+    [name o-path]
+    (nil? parts)
+    (cond
+      (and (nil? name) (nil? o-path))
+      (error "cannot guess name and output path using input path")
+      (nil? name)
+      (error "cannot guess name using input path")
+      (error "cannot guess output path using input path"))
+    [(or name (get parts :name))
+     (or o-path (string (get parts :stem) ext))]))
 
 (defn run [args]
   (when (or (index-of "-v" args)
@@ -108,103 +139,105 @@
       (def format (get formats (opts "format")))
       (if (nil? format)
         (error "unrecognised format"))
-      ; set stylesheet path
+      ; check html options
       (def css-path (opts "css"))
       (if (and (not (nil? css-path)) (not= :html format))
         (error "stylesheet only valid with html format"))
-      (def css-url (opts "css-href"))
-      (def before-path (opts "before-body"))
-      (def after-path (opts "after-body"))
-      (def xref-url (opts "xref-url"))
-      (def xref-prefixes (opts "xref-prefix"))
-      (each [opt v] [["--css-href" css-url] ["--before-body" before-path]
-                     ["--after-body" after-path] ["--xref-url" xref-url]]
+      (def template-path (opts "template"))
+      (def xref-url (opts "xref"))
+      (each [opt v] [["--template" template-path] ["--xref" xref-url]]
         (if (and (not (nil? v)) (not= :html format))
           (error (string opt " only valid with html format"))))
-      (if (and css-path css-url)
-        (error "cannot use both --css and --css-href"))
-      (if (and xref-prefixes (nil? xref-url))
-        (error "--xref-prefix only valid with --xref-url"))
-      (def page? (or css-path css-url before-path after-path))
-      ; set input path
-      (def i-path (params :input))
-      ; set intermediate name
-      (def name (or (opts "name")
-                    (if (= "-" i-path)
-                      (error "must set --name when reading from stdin"))))
+      (if (and css-path template-path)
+        (error "cannot use both --css and --template"))
+      ; check inputs
+      (def i-paths (params :inputs))
+      (def name (opts "name"))
+      (def o-path (opts "output"))
+      (def multi? (> (length i-paths) 1))
+      (when multi?
+        (if name
+          (error "cannot use --name with multiple inputs"))
+        (if (index-of "-" i-paths)
+          (error "cannot read from stdin with multiple inputs"))
+        (if (= "-" o-path)
+          (error "cannot write to stdout with multiple inputs"))
+        (if (and o-path (not= :directory (os/stat o-path :mode)))
+          (error "output must be a directory with multiple inputs"))
+        (each i-path i-paths
+          (if (nil? (input-parts i-path))
+            (error (string "cannot guess name and output path using input path: "
+                           i-path)))))
+      (if (and (= "-" (first i-paths)) (nil? name))
+        (error "must set --name when reading from stdin"))
       ; set no ad
       (def no-ad? (opts "no-ad"))
-      ; set intermediate output path
-      (def o-path (opts "output"))
-      ; set final name and output path
-      (def [name* o-path*]
-        (if (and (not (nil? name)) (not (nil? o-path)))
-          [name o-path]
-          (do
-            (def begin (or (-?> (string/find-all "/" i-path) last inc) 0))
-            (def ends (string/find-all "." i-path begin))
-            (def ext (unless (= :mdoc format) (string "." format)))
-            (if (< (length ends) 2)
-              (cond
-                (and (nil? name) (nil? o-path))
-                (error "cannot guess name and output path using input path")
-                (nil? name)
-                (error "cannot guess name using input path")
-                (nil? o-path)
-                (error "cannot guess output path using input path")))
-            (def end-o (array/pop! ends))
-            (def end-n (array/pop! ends))
-            (cond
-              (and (nil? name) (nil? o-path))
-              [(build-str i-path begin end-n)
-               (build-str i-path 0 end-o ext)]
-              (nil? name)
-              [(build-str i-path begin end-n) o-path]
-              (nil? o-path)
-              [name (build-str i-path 0 end-o ext)]))))
-      ; set link to stylesheet, relative to the directory of the output
-      (def css-href
-        (if (nil? css-path)
-          css-url
-          (if (= "-" o-path*)
-            css-path
-            (util/relpath (util/parent (util/abspath o-path*)) css-path))))
-      ; read fragments
-      (def before-body (unless (nil? before-path) (slurp before-path)))
-      (def after-body (unless (nil? after-path) (slurp after-path)))
-      ; read input
-      (def input (if (= "-" i-path)
-                   (file/read stdin :all)
-                   (slurp i-path)))
-      ; set input path for resolving paths in the frontmatter
-      (unless (= "-" i-path)
-        (setdyn :predoc-file i-path))
-      ; determine render function
-      (def render (case format
-                    :edn
-                    p/predoc->edn
-                    :html
-                    (if page?
-                      (fn [r] (p/predoc->html-page name* r :no-ad? no-ad?
-                                                   :css-path css-href
-                                                   :before-body before-body
-                                                   :after-body after-body
-                                                   :xref-url xref-url
-                                                   :xref-prefixes xref-prefixes))
-                      (fn [r] (p/predoc->html name* r :no-ad? no-ad?
-                                              :xref-url xref-url
-                                              :xref-prefixes xref-prefixes)))
-                    :json
-                    p/predoc->json
-                    :mdoc
-                    (fn [r] (p/predoc->mdoc name* r :no-ad? no-ad?))
-                    (error "format renderer not implemented")))
-      ; render document
-      (def document (render input))
-      ; output document
-      (if (= "-" o-path*)
-        (print document)
-        (spit o-path* document))
+      ; set names and output paths
+      (def ext (unless (= :mdoc format) (string "." format)))
+      (def out-dir (if multi? o-path))
+      (def jobs
+        (map (fn [i-path]
+               (def [name* o-path*] (name-and-output i-path name o-path ext out-dir))
+               {:input i-path :name name* :output o-path*})
+             i-paths))
+      ; set pages that references link to
+      (def xref-pages
+        (when xref-url
+          (def pages !{})
+          (each i-path i-paths
+            (when (def parts (unless (= "-" i-path) (input-parts i-path)))
+              (put! pages (string (or name (get parts :name))
+                                  "(" (get parts :section) ")") true)))
+          pages))
+      ; read template
+      (def template (unless (nil? template-path) (string (slurp template-path))))
+      ; render each input
+      (each job jobs
+        (def i-path (get job :input))
+        (def name* (get job :name))
+        (def o-path* (get job :output))
+        ; set link to stylesheet, relative to the directory of the output
+        (def css-href
+          (unless (nil? css-path)
+            (if (= "-" o-path*)
+              css-path
+              (util/relpath (util/parent (util/abspath o-path*)) css-path))))
+        ; read input
+        (def input (if (= "-" i-path)
+                     (file/read stdin :all)
+                     (slurp i-path)))
+        ; set input path for resolving paths in the frontmatter
+        (setdyn :predoc-file (unless (= "-" i-path) i-path))
+        ; determine render function
+        (def render (case format
+                      :edn
+                      p/predoc->edn
+                      :html
+                      (cond
+                        template
+                        (fn [r] (p/predoc->html-template name* r template
+                                                         :no-ad? no-ad?
+                                                         :xref-url xref-url
+                                                         :xref-pages xref-pages))
+                        css-path
+                        (fn [r] (p/predoc->html-page name* r :no-ad? no-ad?
+                                                     :css-path css-href
+                                                     :xref-url xref-url
+                                                     :xref-pages xref-pages))
+                        (fn [r] (p/predoc->html name* r :no-ad? no-ad?
+                                                :xref-url xref-url
+                                                :xref-pages xref-pages)))
+                      :json
+                      p/predoc->json
+                      :mdoc
+                      (fn [r] (p/predoc->mdoc name* r :no-ad? no-ad?))
+                      (error "format renderer not implemented")))
+        ; render document
+        (def document (render input))
+        ; output document
+        (if (= "-" o-path*)
+          (print document)
+          (spit o-path* document)))
       ; output stylesheet
       (unless (nil? css-path)
         (spit css-path css/value)))))

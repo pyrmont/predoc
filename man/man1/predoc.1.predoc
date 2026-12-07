@@ -15,13 +15,12 @@ SYNOPSIS
 ========
 
 **predoc** [**--format** ***mdoc***] [**--name** _program_] [**--no-ad**]
-           [**--output** _path_] _input_
-**predoc** **--format** ***html*** [**--css** _path_ | **--css-href** _url_]
-           [**--before-body** _path_] [**--after-body** _path_]
-           [**--xref-url** _template_ [**--xref-prefix** _prefix_ ...]]
-           [**--name** _program_] [**--no-ad**] [**--output** _path_] _input_
+           [**--output** _path_] _input_ ...
+**predoc** **--format** ***html*** [**--css** _path_ | **--template** _path_]
+           [**--xref** _template_] [**--name** _program_] [**--no-ad**]
+           [**--output** _path_] _input_ ...
 **predoc** **--format** ***edn*** | ***json*** [**--name** _program_]
-           [**--output** _path_] _input_
+           [**--output** _path_] _input_ ...
 **predoc** [**-v** | **--version**]
 
 DESCRIPTION
@@ -30,28 +29,17 @@ DESCRIPTION
 **predoc** is a command-line tool for converting documents written in
 `predoc(7)` to man pages written in `mdoc(7)`.
 
+**predoc** converts each _input_ to a separate output. With more than one
+_input_, the name of each page is taken from its file name.
+
 Options
 -------
-
-- **--after-body** _path_:
-  Insert the HTML fragment in _path_ at the end of the body. The output is a
-  complete HTML page. Only valid with the ``html`` format.
-
-- **--before-body** _path_:
-  Insert the HTML fragment in _path_ at the start of the body, before the man
-  page. The output is a complete HTML page. Only valid with the ``html``
-  format.
 
 - **--css** _path_:
   Set the path for the stylesheet. If a value is provided, the output is a
   complete HTML page that links to the stylesheet and the stylesheet is written
   to _path_, overwriting any existing file. The link is relative to the
   directory of the output. Only valid with the ``html`` format.
-
-- **--css-href** _url_:
-  Link the stylesheet at _url_ without writing a stylesheet. The output is a
-  complete HTML page and the link is _url_ unchanged. Cannot be used with
-  **--css**. Only valid with the ``html`` format.
 
 - **--format** _fmt_:
   Set the format to _fmt_ which can be ``edn``, ``html``, ``json`` or ``mdoc``.
@@ -60,7 +48,8 @@ Options
 - **--name** _program_:
   Set the name of the subject of the document. If a value is not provide and
   _input_ is a file path, use the portion of the file name before the '.'. If
-  reading from stdin, a value must be provided or will error.
+  reading from stdin, a value must be provided or will error. Cannot be used
+  with more than one _input_.
 
 - **--no-ad**:
   Disable the insertion of the generated-by message at the top of the html- or
@@ -69,23 +58,44 @@ Options
 - **--output** _path_:
   Set the path for output. If a value is not provided and _input_ is a file
   path, use the portion of the file name before the file extension. To output
-  to stdout, use ``-``.
+  to stdout, use ``-``. With more than one _input_, _path_ must be an existing
+  directory and each output is written to it.
 
-- **--xref-prefix** _prefix_:
-  Link only references to pages whose names begin with _prefix_. Other
-  references are left as text. Can be given more than once. Only valid with
-  **--xref-url**.
+- **--template** _path_:
+  Use the HTML in _path_ as a template for each page. The output is the
+  template with these placeholders replaced:
 
-- **--xref-url** _template_:
+  - ``{content}``:
+    the rendered man page
+  - ``{title}``:
+    the title, such as ``PREDOC(1)``
+  - ``{name}``:
+    the name of the page
+  - ``{section}``:
+    the section of the page
+  - ``{description}``:
+    the description in the NAME section
+  - ``{date}``:
+    the date in the frontmatter
+  - ``{project}``:
+    the project in the frontmatter
+  - ``{version}``:
+    the version in the frontmatter
+
+  A value the page does not have is replaced by nothing. Other text is left as
+  it is. Cannot be used with **--css**. Only valid with the ``html`` format.
+
+- **--xref** _template_:
   Render each reference to another man page as a link. The URL of the link is
   _template_ with each ``{name}`` replaced by the name of the page and each
-  ``{section}`` by its section. Only valid with the ``html`` format.
+  ``{section}`` by its section. Only references to pages among the inputs are
+  links. Others are left as text. Only valid with the ``html`` format.
 
 - **-v**, **--version**:
   Show the version of **predoc** and exit.
 
 - _input_:
-  Set the input path. To read from stdin, use ``-``.
+  Set the input path. To read from stdin, use ``-`` as the only _input_.
 
 EXIT STATUS
 ===========
@@ -113,13 +123,14 @@ Convert the same document to a complete HTML page together with a stylesheet:
 $ predoc --format html --css predoc.css example.1.predoc
 ````
 
-Convert it to a page for a website that has its own stylesheet and navigation,
-linking references to other pages of the project:
+Convert the pages of a project to pages for a website in the directory
+_site_, using the template _page.html_ and linking references between the
+pages:
 
 ````
-$ predoc --format html --css-href site.css --before-body nav.html \
-    --xref-url '{name}.{section}.html' --xref-prefix example \
-    example.1.predoc
+$ predoc --format html --template page.html \
+    --xref '{name}.{section}.html' --output site \
+    example.1.predoc example.7.predoc
 ````
 
 BUGS

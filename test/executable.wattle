@@ -114,49 +114,85 @@
   (is (string/find """<link rel="stylesheet" href="predoc.css">""" page))
   (is (== css/value (slurp "tmp/predoc.css"))))
 
-(deftest cli-html-page-options
-  (spit "tmp/before.html" "<nav><a href=\"index.html\">Home</a></nav>\n")
+(deftest cli-html-template
+  (spit "tmp/template.html" "<title>{title}</title>\n<nav>Home</nav>\n{content}\n")
+  (spit "tmp/foobar.1.predoc" "See `foobar(1)` and `man(1)`.\n")
   (def [exit-code test-out test-err]
-    (shell-capture ["--no-ad" "--name" "foobar" "--format" "html"
-                    "--css-href" "site.css" "--before-body" "tmp/before.html"
-                    "--xref-url" "{name}.{section}.html" "--xref-prefix" "foo"
-                    "--output" "-" "-"]
-                   (lines-to-stream "See `foobaz(1)` and `man(1)`.\n")))
+    (shell-capture ["--no-ad" "--format" "html" "-t" "tmp/template.html"
+                    "-x" "{name}.{section}.html" "--output" "-" "tmp/foobar.1.predoc"]
+                   stdin))
   (is (== 0 exit-code))
   (is (== nil test-err))
-  (is (string/has-prefix? "<!doctype html>" test-out))
-  (is (string/find """<link rel="stylesheet" href="site.css">""" test-out))
-  (is (string/find "<body>\n<nav><a href=\"index.html\">Home</a></nav>\n" test-out))
-  (is (string/find """<a class="xref" href="foobaz.1.html">foobaz(1)</a>""" test-out))
-  (is (string/find """<span class="xref">man(1)</span>""" test-out))
-  (is (nil? (os/stat "site.css"))))
+  (is (string/has-prefix? "<title>foobar</title>\n<nav>Home</nav>\n<div class=\"manpage\">" test-out))
+  (is (string/find """<a class="xref" href="foobar.1.html">foobar(1)</a>""" test-out))
+  (is (string/find """<span class="xref">man(1)</span>""" test-out)))
 
-(deftest cli-css-and-css-href-rejected
+(deftest cli-multiple-inputs-to-directory
+  (rmrf "tmp/site")
+  (os/mkdir "tmp/site")
+  (spit "tmp/foo.1.predoc" "See `bar(7)` and `man(1)`.\n")
+  (spit "tmp/bar.7.predoc" "See `foo(1)` and `foo(7)`.\n")
+  (def [exit-code test-out test-err]
+    (shell-capture ["--no-ad" "--format" "html" "--xref" "{name}.{section}.html"
+                    "--css" "tmp/predoc.css" "--output" "tmp/site"
+                    "tmp/foo.1.predoc" "tmp/bar.7.predoc"]
+                   stdin))
+  (is (== 0 exit-code))
+  (is (== nil test-out))
+  (is (== nil test-err))
+  (def foo (slurp "tmp/site/foo.1.html"))
+  (def bar (slurp "tmp/site/bar.7.html"))
+  (is (string/find """<a class="xref" href="bar.7.html">bar(7)</a>""" foo))
+  (is (string/find """<span class="xref">man(1)</span>""" foo))
+  (is (string/find """<a class="xref" href="foo.1.html">foo(1)</a>""" bar))
+  (is (string/find """<span class="xref">foo(7)</span>""" bar))
+  (is (string/find """<link rel="stylesheet" href="../predoc.css">""" foo)))
+
+(deftest cli-multiple-inputs-beside-inputs
+  (spit "tmp/foo.1.predoc" "foo\n")
+  (spit "tmp/bar.7.predoc" "bar\n")
+  (def [exit-code _test-out test-err]
+    (shell-capture ["--no-ad" "tmp/foo.1.predoc" "tmp/bar.7.predoc"] stdin))
+  (is (== 0 exit-code))
+  (is (== nil test-err))
+  (is (string/find "foo" (slurp "tmp/foo.1")))
+  (is (string/find "bar" (slurp "tmp/bar.7"))))
+
+(defn- multi-error [args msg]
+  (spit "tmp/foo.1.predoc" "foo\n")
+  (spit "tmp/bar.7.predoc" "bar\n")
+  (def [exit-code test-out test-err] (shell-capture args (lines-to-stream "")))
+  (is (== 1 exit-code))
+  (is (== nil test-out))
+  (is (string/has-prefix? (string "error: " msg) test-err)))
+
+(deftest cli-multiple-inputs-errors
+  (multi-error ["--name" "x" "tmp/foo.1.predoc" "tmp/bar.7.predoc"]
+               "cannot use --name with multiple inputs")
+  (multi-error ["tmp/foo.1.predoc" "-"]
+               "cannot read from stdin with multiple inputs")
+  (multi-error ["--output" "-" "tmp/foo.1.predoc" "tmp/bar.7.predoc"]
+               "cannot write to stdout with multiple inputs")
+  (multi-error ["--output" "tmp/foo.1.predoc" "tmp/foo.1.predoc" "tmp/bar.7.predoc"]
+               "output must be a directory with multiple inputs"))
+
+(deftest cli-css-and-template-rejected
   (def [exit-code test-out test-err]
     (shell-capture ["--name" "foobar" "--format" "html" "--css" "tmp/predoc.css"
-                    "--css-href" "site.css" "--output" "-" "-"]
+                    "--template" "tmp/template.html" "--output" "-" "-"]
                    (lines-to-stream "NAME\n===\n")))
   (is (== 1 exit-code))
   (is (== nil test-out))
-  (is (string/has-prefix? "error: cannot use both --css and --css-href" test-err)))
+  (is (string/has-prefix? "error: cannot use both --css and --template" test-err)))
 
-(deftest cli-xref-url-rejected-for-mdoc
+(deftest cli-xref-rejected-for-mdoc
   (def [exit-code test-out test-err]
-    (shell-capture ["--name" "foobar" "--xref-url" "{name}.html"
+    (shell-capture ["--name" "foobar" "--xref" "{name}.html"
                     "--output" "-" "-"]
                    (lines-to-stream "NAME\n===\n")))
   (is (== 1 exit-code))
   (is (== nil test-out))
-  (is (string/has-prefix? "error: --xref-url only valid with html format" test-err)))
-
-(deftest cli-xref-prefix-requires-url
-  (def [exit-code test-out test-err]
-    (shell-capture ["--name" "foobar" "--format" "html" "--xref-prefix" "foo"
-                    "--output" "-" "-"]
-                   (lines-to-stream "NAME\n===\n")))
-  (is (== 1 exit-code))
-  (is (== nil test-out))
-  (is (string/has-prefix? "error: --xref-prefix only valid with --xref-url" test-err)))
+  (is (string/has-prefix? "error: --xref only valid with html format" test-err)))
 
 (deftest cli-edn-format
   (def [exit-code test-out test-err]
